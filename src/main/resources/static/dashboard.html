@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Task Management</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <h1>Task Management System</h1>
+            <nav class="nav">
+                <a href="/ui/dashboard">Dashboard</a>
+                <a href="/ui/create-task">Create Task</a>
+                <a href="/ui/tasks">All Tasks</a>
+                <div class="user-info">
+                    <span id="currentUserName">User</span>
+                    (<span id="currentUserRole">ROLE</span>)
+                    <button class="logout-btn" onclick="logout()">Logout</button>
+                </div>
+            </nav>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>Dashboard</h2>
+
+            <h3 style="margin-top: 1.5rem; margin-bottom: 1rem;">Your Tasks</h3>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <h3 id="myPendingCount">0</h3>
+                    <p>Pending Tasks</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="myApprovedCount">0</h3>
+                    <p>Approved Tasks</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="myRejectedCount">0</h3>
+                    <p>Rejected Tasks</p>
+                </div>
+            </div>
+
+            <div id="managerSection" style="display: none;">
+                <h3 style="margin-top: 1.5rem; margin-bottom: 1rem;">All Users (Manager View)</h3>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <h3 id="allPendingCount">0</h3>
+                        <p>All Pending Tasks</p>
+                    </div>
+                </div>
+            </div>
+
+            <div style="margin-top: 2rem;">
+                <h3>Quick Actions</h3>
+                <div style="display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;">
+                    <a href="/ui/create-task" class="btn btn-primary">Create New Task</a>
+                    <a href="/ui/tasks?status=PENDING" class="btn btn-secondary">View Pending Tasks</a>
+                    <a href="/ui/tasks" class="btn btn-secondary">View All Tasks</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>My Recent Tasks</h2>
+            <div id="recentTasksContainer" class="loading">Loading...</div>
+        </div>
+    </div>
+
+    <script src="/js/utils.js"></script>
+    <script>
+        UI.setActiveNav('dashboard');
+
+        async function loadDashboard() {
+            try {
+                // Get current user
+                const user = await getCurrentUser();
+                document.getElementById('currentUserName').textContent = user.name;
+                document.getElementById('currentUserRole').textContent = user.role;
+
+                // Show manager section if applicable
+                if (user.role === 'MANAGER' || user.role === 'ADMIN') {
+                    document.getElementById('managerSection').style.display = 'block';
+                }
+
+                // Load stats
+                const stats = await API.get('/dashboard/stats');
+                document.getElementById('myPendingCount').textContent = stats.myPendingCount;
+                document.getElementById('myApprovedCount').textContent = stats.myApprovedCount;
+                document.getElementById('myRejectedCount').textContent = stats.myRejectedCount;
+                document.getElementById('allPendingCount').textContent = stats.allPendingCount;
+
+                // Load recent tasks
+                const tasks = await API.get('/tasks');
+                const recentTasks = tasks.slice(0, 5);
+                displayRecentTasks(recentTasks);
+            } catch (error) {
+                console.error('Failed to load dashboard:', error);
+                UI.showAlert('Failed to load dashboard data', 'error');
+            }
+        }
+
+        function displayRecentTasks(tasks) {
+            const container = document.getElementById('recentTasksContainer');
+
+            if (tasks.length === 0) {
+                container.innerHTML = '<p>No tasks found.</p>';
+                return;
+            }
+
+            const tableHTML = `
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th>Assigned To</th>
+                                <th>Scheduled</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tasks.map(task => `
+                                <tr>
+                                    <td>${task.id}</td>
+                                    <td>${task.title}</td>
+                                    <td>${UI.getStatusBadge(task.status)}</td>
+                                    <td>${UI.getPriorityBadge(task.priority)}</td>
+                                    <td>${task.assignedUser.name}</td>
+                                    <td>${UI.formatDateTime(task.scheduledDateTime)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            container.innerHTML = tableHTML;
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

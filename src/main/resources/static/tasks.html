@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tasks - Task Management</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <h1>Task Management System</h1>
+            <nav class="nav">
+                <a href="/ui/dashboard">Dashboard</a>
+                <a href="/ui/create-task">Create Task</a>
+                <a href="/ui/tasks">All Tasks</a>
+                <div class="user-info">
+                    <span id="currentUserName">User</span>
+                    (<span id="currentUserRole">ROLE</span>)
+                    <button class="logout-btn" onclick="logout()">Logout</button>
+                </div>
+            </nav>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>Tasks</h2>
+
+            <div class="filter-bar">
+                <div>
+                    <label for="statusFilter">Status:</label>
+                    <select id="statusFilter">
+                        <option value="">All</option>
+                        <option value="PENDING">Pending</option>
+                        <option value="APPROVED">Approved</option>
+                        <option value="REJECTED">Rejected</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="sortBy">Sort By:</label>
+                    <select id="sortBy">
+                        <option value="">Default</option>
+                        <option value="priority">Priority</option>
+                        <option value="scheduledDateTime">Scheduled Date</option>
+                        <option value="createdDate">Created Date</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="sortDir">Order:</label>
+                    <select id="sortDir">
+                        <option value="asc">Ascending</option>
+                        <option value="desc">Descending</option>
+                    </select>
+                </div>
+
+                <button class="btn btn-primary" onclick="loadTasks()">Apply Filters</button>
+                <button class="btn btn-secondary" onclick="exportCSV()">Export CSV</button>
+            </div>
+
+            <div id="tasksContainer" class="loading">Loading...</div>
+        </div>
+    </div>
+
+    <script src="/js/utils.js"></script>
+    <script>
+        UI.setActiveNav('tasks');
+        let currentUser = null;
+
+        async function init() {
+            try {
+                currentUser = await getCurrentUser();
+                document.getElementById('currentUserName').textContent = currentUser.name;
+                document.getElementById('currentUserRole').textContent = currentUser.role;
+
+                // Check URL params for initial filter
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('status')) {
+                    document.getElementById('statusFilter').value = params.get('status');
+                }
+
+                await loadTasks();
+            } catch (error) {
+                console.error('Failed to initialize:', error);
+                UI.showAlert('Failed to load tasks', 'error');
+            }
+        }
+
+        async function loadTasks() {
+            try {
+                const status = document.getElementById('statusFilter').value;
+                const sortBy = document.getElementById('sortBy').value;
+                const sortDir = document.getElementById('sortDir').value;
+
+                let url = '/tasks?';
+                if (status) url += `status=${status}&`;
+                if (sortBy) url += `sortBy=${sortBy}&`;
+                url += `sortDir=${sortDir}`;
+
+                const tasks = await API.get(url);
+                displayTasks(tasks);
+            } catch (error) {
+                console.error('Failed to load tasks:', error);
+                UI.showAlert('Failed to load tasks: ' + error.message, 'error');
+            }
+        }
+
+        function displayTasks(tasks) {
+            const container = document.getElementById('tasksContainer');
+
+            if (tasks.length === 0) {
+                container.innerHTML = '<p>No tasks found.</p>';
+                return;
+            }
+
+            const canApprove = currentUser && (currentUser.role === 'MANAGER' || currentUser.role === 'ADMIN');
+
+            const tableHTML = `
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Description</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th>Assigned To</th>
+                                <th>Scheduled</th>
+                                <th>Created</th>
+                                ${canApprove ? '<th>Actions</th>' : ''}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${tasks.map(task => `
+                                <tr>
+                                    <td>${task.id}</td>
+                                    <td>${task.title}</td>
+                                    <td>${task.description || '-'}</td>
+                                    <td>${UI.getStatusBadge(task.status)}</td>
+                                    <td>${UI.getPriorityBadge(task.priority)}</td>
+                                    <td>${task.assignedUser.name}</td>
+                                    <td>${UI.formatDateTime(task.scheduledDateTime)}</td>
+                                    <td>${UI.formatDateTime(task.createdDate)}</td>
+                                    ${canApprove && task.status === 'PENDING' ? `
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn btn-success btn-sm" onclick="approveTask(${task.id})">Approve</button>
+                                                <button class="btn btn-danger btn-sm" onclick="rejectTask(${task.id})">Reject</button>
+                                            </div>
+                                        </td>
+                                    ` : canApprove ? '<td>-</td>' : ''}
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            container.innerHTML = tableHTML;
+        }
+
+        async function approveTask(taskId) {
+            const comment = prompt('Optional approval comment:');
+            try {
+                await API.put(`/tasks/${taskId}/approve`, {
+                    decision: 'APPROVE',
+                    comment: comment || '',
+                });
+                UI.showAlert('Task approved successfully!', 'success');
+                await loadTasks();
+            } catch (error) {
+                console.error('Failed to approve task:', error);
+                UI.showAlert('Failed to approve task: ' + error.message, 'error');
+            }
+        }
+
+        async function rejectTask(taskId) {
+            const comment = prompt('Optional rejection comment:');
+            if (comment === null) return; // User cancelled
+
+            try {
+                await API.put(`/tasks/${taskId}/approve`, {
+                    decision: 'REJECT',
+                    comment: comment || '',
+                });
+                UI.showAlert('Task rejected successfully!', 'success');
+                await loadTasks();
+            } catch (error) {
+                console.error('Failed to reject task:', error);
+                UI.showAlert('Failed to reject task: ' + error.message, 'error');
+            }
+        }
+
+        async function exportCSV() {
+            try {
+                const status = document.getElementById('statusFilter').value;
+                const sortBy = document.getElementById('sortBy').value;
+                const sortDir = document.getElementById('sortDir').value;
+
+                let url = '/tasks/export.csv?';
+                if (status) url += `status=${status}&`;
+                if (sortBy) url += `sortBy=${sortBy}&`;
+                url += `sortDir=${sortDir}`;
+
+                const blob = await API.request(url);
+                downloadCSV(blob);
+                UI.showAlert('CSV exported successfully!', 'success');
+            } catch (error) {
+                console.error('Failed to export CSV:', error);
+                UI.showAlert('Failed to export CSV: ' + error.message, 'error');
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

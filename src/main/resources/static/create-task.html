@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Task - Task Management</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <h1>Task Management System</h1>
+            <nav class="nav">
+                <a href="/ui/dashboard">Dashboard</a>
+                <a href="/ui/create-task">Create Task</a>
+                <a href="/ui/tasks">All Tasks</a>
+                <div class="user-info">
+                    <span id="currentUserName">User</span>
+                    (<span id="currentUserRole">ROLE</span>)
+                    <button class="logout-btn" onclick="logout()">Logout</button>
+                </div>
+            </nav>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>Create New Task</h2>
+
+            <form id="createTaskForm">
+                <div class="form-group">
+                    <label for="title">Title *</label>
+                    <input type="text" id="title" name="title" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description" name="description"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="scheduledDateTime">Scheduled Date/Time *</label>
+                    <input type="datetime-local" id="scheduledDateTime" name="scheduledDateTime" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="priority">Priority *</label>
+                    <select id="priority" name="priority" required>
+                        <option value="LOW">Low</option>
+                        <option value="MEDIUM" selected>Medium</option>
+                        <option value="HIGH">High</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="assignedUserId">Assign To *</label>
+                    <select id="assignedUserId" name="assignedUserId" required>
+                        <option value="">Select a user...</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; gap: 1rem;">
+                    <button type="submit" class="btn btn-primary">Create Task</button>
+                    <a href="/ui/dashboard" class="btn btn-secondary">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="/js/utils.js"></script>
+    <script>
+        UI.setActiveNav('create-task');
+
+        async function loadUsers() {
+            try {
+                const user = await getCurrentUser();
+                document.getElementById('currentUserName').textContent = user.name;
+                document.getElementById('currentUserRole').textContent = user.role;
+
+                const users = await API.get('/users');
+                const select = document.getElementById('assignedUserId');
+
+                users.forEach(u => {
+                    const option = document.createElement('option');
+                    option.value = u.id;
+                    option.textContent = `${u.name} (${u.username})`;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Failed to load users:', error);
+                UI.showAlert('Failed to load users', 'error');
+            }
+        }
+
+        document.getElementById('createTaskForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const data = {
+                title: formData.get('title'),
+                description: formData.get('description'),
+                scheduledDateTime: formData.get('scheduledDateTime'),
+                priority: formData.get('priority'),
+                assignedUserId: parseInt(formData.get('assignedUserId')),
+            };
+
+            try {
+                const response = await API.post('/tasks', data);
+                UI.showAlert('Task created successfully!', 'success');
+                setTimeout(() => {
+                    window.location.href = '/ui/dashboard';
+                }, 1500);
+            } catch (error) {
+                console.error('Failed to create task:', error);
+                UI.showAlert('Failed to create task: ' + error.message, 'error');
+            }
+        });
+
+        loadUsers();
+    </script>
+</body>
+</html>
